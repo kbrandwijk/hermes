@@ -25,6 +25,7 @@
 struct HermesTestHelper;
 struct SHUnit;
 struct SHRuntime;
+struct HermesABIRuntime;
 
 namespace hermes {
 namespace vm {
@@ -174,13 +175,23 @@ class HERMES_EXPORT IHermesTestHelpers : public jsi::ICast {
 
 class HermesRuntime : public jsi::Runtime, public IHermes {
  public:
+  /// Similar to jsi::Runtime, HermesRuntime is treated as an object, rather
+  /// than a pure interface. This is to prevent breaking usages of
+  /// HermesRuntime prior to the introduction of jsi::IRuntime, IHermes, and
+  /// other interfaces.
   ~HermesRuntime() override = default;
+
   using jsi::Runtime::castInterface;
 
-  /// Ferrum: expose the underlying VM runtime pointer for C ABI wrapping.
-  /// Returns an opaque void* to hermes::vm::Runtime.
   virtual void *getVMRuntimeUnsafe() const { return nullptr; }
 };
+
+/// Create a C ABI runtime handle sharing the same underlying VM as the given
+/// HermesRuntime. The returned handle borrows the VM — the HermesRuntime must
+/// outlive it. Caller owns the returned pointer. GC roots are registered
+/// automatically for values managed by the returned handle.
+HERMES_EXPORT HermesABIRuntime *hermesCreateSharedABIRuntime(
+    HermesRuntime *runtime);
 
 /// Returns a pointer to an object that can be cast into IHermesRootAPI, which
 /// can be used to create a Hermes runtime and to access global Hermes-specific

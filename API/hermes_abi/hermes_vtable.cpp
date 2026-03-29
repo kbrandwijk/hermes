@@ -236,14 +236,27 @@ class HermesABIRuntimeImpl : public HermesABIRuntime {
         });
   }
 
-  /// Ferrum: wrap an EXISTING vm::Runtime for C ABI function registration.
-  /// The wrapper borrows the runtime — it must NOT outlive the owner.
+  /// Create a borrowed wrapper around an existing vm::Runtime.
+  /// Used by HermesRuntime::createSharedABIRuntime().
   explicit HermesABIRuntimeImpl(std::shared_ptr<::hermes::vm::Runtime> existingRt)
       : HermesABIRuntime{&vtable},
         rt(std::move(existingRt)),
         hermesValues(0.5, 0.5),
         weakHermesValues(0.5, 0.5),
         borrowed_(true) {
+    // Register GC roots — same as the owning constructor.
+    // Without this, values managed by the borrowed wrapper are invisible
+    // to the GC and may be collected prematurely.
+    rt->addCustomRootsFunction([this](vm::GC *, vm::RootAcceptor &acceptor) {
+      hermesValues.forEach(
+          [&acceptor](auto &element) { acceptor.accept(element.value()); });
+    });
+    rt->addCustomWeakRootsFunction(
+        [this](vm::GC *, vm::WeakRootAcceptor &acceptor) {
+          weakHermesValues.forEach([&acceptor](auto &element) {
+            acceptor.acceptWeak(element.value());
+          });
+        });
   }
 
   ~HermesABIRuntimeImpl() {
@@ -395,10 +408,7 @@ void writeToBuf(HermesABIGrowableBuffer *buf, llvh::StringRef ref) {
 }
 
 HermesABIRuntime *make_hermes_runtime(const HermesABIRuntimeConfig *config) {
-  auto gcConfig = ::hermes::vm::GCConfig::Builder()
-                      .withMaxHeapSize(3072 << 20)
-                      .withName("Ferrum")
-                      .build();
+  auto gcConfig = ::hermes::vm::GCConfig::Builder().build();
   auto runtimeConfig = ::hermes::vm::RuntimeConfig::Builder()
                            .withGCConfig(gcConfig)
                            .build();
@@ -513,7 +523,6 @@ HermesABIValueOrError evaluate_javascript_source(
       size_ = size;
     }
   };
-  fprintf(stderr, "[Ferrum] evaluate_javascript_source: %zu bytes, adding NUL terminator\n", source->size);
   auto buf = std::make_unique<NulTerminatedBuffer>(source->data, source->size);
   source->vtable->release(source);
   auto bcErr = hbc::BCProviderFromSrc::createBCProviderFromSrc(
@@ -1590,17 +1599,10 @@ const HermesABIVTable *get_hermes_abi_vtable() {
 }
 } // extern "C"
 
-/// Ferrum: create a borrowed C ABI wrapper around an existing vm::Runtime.
-extern "C" __attribute__((visibility("default")))
-HermesABIRuntime *ferrum_wrap_vm_runtime(void *vmRuntime) {
-  auto *rt = static_cast<::hermes::vm::Runtime *>(vmRuntime);
-  std::shared_ptr<::hermes::vm::Runtime> shared(
-      std::shared_ptr<::hermes::vm::Runtime>{}, rt);
-  return new HermesABIRuntimeImpl(std::move(shared));
-}
-
-/// Ferrum: release a borrowed wrapper (does NOT release the vm::Runtime).
-extern "C" __attribute__((visibility("default")))
-void ferrum_release_borrowed_runtime(HermesABIRuntime *abiRt) {
-  delete static_cast<HermesABIRuntimeImpl *>(abiRt);
+/// Create a borrowed C ABI wrapper sharing an existing vm::Runtime.
+/// Called from HermesRuntimeImpl::createSharedABIRuntime().
+/// GC roots are registered in the borrowed constructor.
+HermesABIRuntime *hermesabi_create_shared_runtime(
+    std::shared_ptr<::hermes::vm::Runtime> rt) {
+  return new HermesABIRuntimeImpl(std::move(rt));
 }

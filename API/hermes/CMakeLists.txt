@@ -99,7 +99,7 @@ add_hermes_library(traceInterpreter TraceInterpreter.cpp
   LINK_LIBS hermesvm hermesInstrumentation synthTrace synthTraceParser)
 
 add_library(hermesvm ${api_sources}
-  # Ferrum: include C ABI vtable in the framework so get_hermes_abi_vtable() is exported
+  # Include C ABI sources so the stable ABI is available from hermesvm
   ${CMAKE_CURRENT_SOURCE_DIR}/../hermes_abi/hermes_vtable.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/../hermes_abi/c_compat.c
   ${CMAKE_CURRENT_SOURCE_DIR}/../hermes_abi/HermesABIRuntimeWrapper.cpp

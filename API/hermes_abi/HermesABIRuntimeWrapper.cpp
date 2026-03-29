@@ -680,10 +680,6 @@ class HermesABIRuntimeWrapper : public Runtime {
     vtable_ = abiRt_->vt;
   }
 
-  /// Get the underlying C ABI runtime handle. Allows callers to register
-  /// functions via the C ABI (bypassing JSI) on a runtime they own.
-  __attribute__((visibility("default"))) HermesABIRuntime *getABIRuntime() { return abiRt_; }
-  __attribute__((visibility("default"))) const HermesABIRuntimeVTable *getABIVTable() { return vtable_; }
   ~HermesABIRuntimeWrapper() override {
     vtable_->release(abiRt_);
     assert(managedPointers_.sizeForTests() == 0 && "Dangling references.");
@@ -1057,15 +1053,3 @@ std::unique_ptr<facebook::jsi::Runtime> makeHermesABIRuntimeWrapper(
 } // namespace hermes
 } // namespace facebook
 
-// Ferrum: C-linkage accessors for the ABI runtime handle.
-// These bypass the hidden-visibility issue with C++ class methods.
-extern "C" {
-  __attribute__((visibility("default")))
-  HermesABIRuntime *ferrum_get_abi_runtime(facebook::jsi::Runtime *wrapper) {
-    return static_cast<HermesABIRuntimeWrapper *>(wrapper)->getABIRuntime();
-  }
-  __attribute__((visibility("default")))
-  const HermesABIRuntimeVTable *ferrum_get_abi_vtable(facebook::jsi::Runtime *wrapper) {
-    return static_cast<HermesABIRuntimeWrapper *>(wrapper)->getABIVTable();
-  }
-}

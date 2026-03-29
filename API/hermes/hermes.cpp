@@ -1162,7 +1162,6 @@ class HermesRuntimeImpl final : public HermesRuntime,
       const std::string &sourceURL) override;
   jsi::Value evaluateSHUnit(SHUnit *(*shUnitCreator)()) override;
   SHRuntime *getSHRuntime() noexcept override;
-  void *getVMRuntimeUnsafe() const override;
   size_t rootsListLengthForTests() const override;
 
   ManagedValues<vm::PinnedHermesValue> hermesValues_;
@@ -1170,8 +1169,8 @@ class HermesRuntimeImpl final : public HermesRuntime,
   std::shared_ptr<::hermes::vm::Runtime> rt_;
   ::hermes::vm::Runtime &runtime_;
  public:
-  /// Ferrum: expose the underlying VM runtime for C ABI wrapping.
   std::shared_ptr<::hermes::vm::Runtime> getVMRuntime() { return rt_; }
+  void *getVMRuntimeUnsafe() const override { return rt_.get(); }
  private:
   friend class debugger::Debugger;
   std::unique_ptr<debugger::Debugger> debugger_;
@@ -1556,10 +1555,6 @@ jsi::Value HermesRuntimeImpl::evaluateSHUnit(SHUnit *(*shUnitCreator)()) {
 
 SHRuntime *HermesRuntimeImpl::getSHRuntime() noexcept {
   ::hermes::hermes_fatal("getSHRuntime called on non-SH runtime");
-}
-
-void *HermesRuntimeImpl::getVMRuntimeUnsafe() const {
-  return rt_.get();
 }
 
 size_t HermesRuntimeImpl::rootsListLengthForTests() const {
@@ -2862,6 +2857,7 @@ jsi::ICast *makeHermesRootAPI() {
   return (IHermesRootAPI *)&api;
 }
 
+
 std::unique_ptr<HermesRuntime> makeHermesRuntime(
     const vm::RuntimeConfig &runtimeConfig) {
   auto *api = jsi::castInterface<IHermesRootAPI>(makeHermesRootAPI());
@@ -2907,6 +2903,21 @@ jsi::Value debugger::Debugger::jsiValueFromHermesValue(vm::HermesValue hv) {
   return static_cast<HermesRuntimeImpl *>(runtime_)->valueFromHermesValue(hv);
 }
 #endif
+
+} // namespace hermes
+} // namespace facebook
+
+// Defined in hermes_vtable.cpp (global namespace)
+extern HermesABIRuntime *hermesabi_create_shared_runtime(
+    std::shared_ptr<::hermes::vm::Runtime> rt);
+
+namespace facebook {
+namespace hermes {
+
+HermesABIRuntime *hermesCreateSharedABIRuntime(HermesRuntime *runtime) {
+  auto *impl = static_cast<HermesRuntimeImpl *>(runtime);
+  return ::hermesabi_create_shared_runtime(impl->getVMRuntime());
+}
 
 } // namespace hermes
 } // namespace facebook
