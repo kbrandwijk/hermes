@@ -1169,6 +1169,10 @@ class HermesRuntimeImpl final : public HermesRuntime,
   ManagedValues<vm::WeakRoot<vm::JSObject>> weakHermesValues_;
   std::shared_ptr<::hermes::vm::Runtime> rt_;
   ::hermes::vm::Runtime &runtime_;
+ public:
+  /// Ferrum: expose the underlying VM runtime for C ABI wrapping.
+  std::shared_ptr<::hermes::vm::Runtime> getVMRuntime() { return rt_; }
+ private:
   friend class debugger::Debugger;
   std::unique_ptr<debugger::Debugger> debugger_;
   ::hermes::vm::experiments::VMExperimentFlags vmExperimentFlags_{0};

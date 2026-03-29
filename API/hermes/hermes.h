@@ -174,13 +174,12 @@ class HERMES_EXPORT IHermesTestHelpers : public jsi::ICast {
 
 class HermesRuntime : public jsi::Runtime, public IHermes {
  public:
-  /// Similar to jsi::Runtime, HermesRuntime is treated as an object, rather
-  /// than a pure interface. This is to prevent breaking usages of
-  /// HermesRuntime prior to the introduction of jsi::IRuntime, IHermes, and
-  /// other interfaces.
   ~HermesRuntime() override = default;
-
   using jsi::Runtime::castInterface;
+
+  /// Ferrum: expose the underlying VM runtime pointer for C ABI wrapping.
+  /// Returns an opaque void* to hermes::vm::Runtime.
+  virtual void *getVMRuntimeUnsafe() const { return nullptr; }
 };
 
 /// Returns a pointer to an object that can be cast into IHermesRootAPI, which

@@ -211,6 +211,9 @@ class HermesABIRuntimeImpl : public HermesABIRuntime {
   /// Compiler flags to use when evaluating source.
   hbc::CompileFlags compileFlags{};
 
+  /// If true, this wrapper borrows the vm::Runtime and should not release it.
+  bool borrowed_ = false;
+
   explicit HermesABIRuntimeImpl(const hermes::vm::RuntimeConfig &runtimeConfig)
       : HermesABIRuntime{&vtable},
         rt(hermes::vm::Runtime::create(runtimeConfig)),
@@ -233,12 +236,25 @@ class HermesABIRuntimeImpl : public HermesABIRuntime {
         });
   }
 
+  /// Ferrum: wrap an EXISTING vm::Runtime for C ABI function registration.
+  /// The wrapper borrows the runtime — it must NOT outlive the owner.
+  explicit HermesABIRuntimeImpl(std::shared_ptr<::hermes::vm::Runtime> existingRt)
+      : HermesABIRuntime{&vtable},
+        rt(std::move(existingRt)),
+        hermesValues(0.5, 0.5),
+        weakHermesValues(0.5, 0.5),
+        borrowed_(true) {
+  }
+
   ~HermesABIRuntimeImpl() {
-    // Release the runtime to make sure that any remaining references held by
-    // things like HostObject are freed.
-    rt.reset();
-    assert(hermesValues.sizeForTests() == 0 && "Dangling references.");
-    assert(weakHermesValues.sizeForTests() == 0 && "Dangling references.");
+    if (!borrowed_) {
+      // Release the runtime to make sure that any remaining references held by
+      // things like HostObject are freed.
+      rt.reset();
+      assert(hermesValues.sizeForTests() == 0 && "Dangling references.");
+      assert(weakHermesValues.sizeForTests() == 0 && "Dangling references.");
+    }
+    // Borrowed runtimes: just release the shared_ptr (decrements refcount).
   }
 
   /// Create a HermesABIValue from a HermesValue, including creating root
@@ -1573,3 +1589,18 @@ const HermesABIVTable *get_hermes_abi_vtable() {
   return &abiVtable;
 }
 } // extern "C"
+
+/// Ferrum: create a borrowed C ABI wrapper around an existing vm::Runtime.
+extern "C" __attribute__((visibility("default")))
+HermesABIRuntime *ferrum_wrap_vm_runtime(void *vmRuntime) {
+  auto *rt = static_cast<::hermes::vm::Runtime *>(vmRuntime);
+  std::shared_ptr<::hermes::vm::Runtime> shared(
+      std::shared_ptr<::hermes::vm::Runtime>{}, rt);
+  return new HermesABIRuntimeImpl(std::move(shared));
+}
+
+/// Ferrum: release a borrowed wrapper (does NOT release the vm::Runtime).
+extern "C" __attribute__((visibility("default")))
+void ferrum_release_borrowed_runtime(HermesABIRuntime *abiRt) {
+  delete static_cast<HermesABIRuntimeImpl *>(abiRt);
+}
