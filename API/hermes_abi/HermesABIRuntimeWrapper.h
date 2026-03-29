@@ -12,13 +12,18 @@
 #include <jsi/jsi.h>
 
 struct HermesABIVTable;
+struct HermesABIRuntime;
+struct HermesABIRuntimeVTable;
 
 namespace facebook {
 namespace hermes {
-/// Create a jsi::Runtime by wrapping the C-API implementation provided by
-/// \p vtable.
+
+/// Create a jsi::Runtime that wraps the C-API. Creates a new Hermes runtime.
+/// The returned pointer can be static_cast to HermesABIRuntimeWrapper to
+/// access getABIRuntime() for direct C ABI function registration.
 HERMES_EXPORT std::unique_ptr<facebook::jsi::Runtime>
 makeHermesABIRuntimeWrapper(const HermesABIVTable *vtable);
+
 } // namespace hermes
 } // namespace facebook
 

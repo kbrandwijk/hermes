@@ -379,7 +379,14 @@ void writeToBuf(HermesABIGrowableBuffer *buf, llvh::StringRef ref) {
 }
 
 HermesABIRuntime *make_hermes_runtime(const HermesABIRuntimeConfig *config) {
-  return new HermesABIRuntimeImpl({});
+  auto gcConfig = ::hermes::vm::GCConfig::Builder()
+                      .withMaxHeapSize(3072 << 20)
+                      .withName("Ferrum")
+                      .build();
+  auto runtimeConfig = ::hermes::vm::RuntimeConfig::Builder()
+                           .withGCConfig(gcConfig)
+                           .build();
+  return new HermesABIRuntimeImpl(runtimeConfig);
 }
 
 bool is_hermes_bytecode(const uint8_t *data, size_t len) {
@@ -476,8 +483,25 @@ HermesABIValueOrError evaluate_javascript_source(
   return abi::createValueOrError(HermesABIErrorCodeNativeException);
 #else
   llvh::StringRef sourceURLRef(sourceURL, sourceURLLength);
+  // The parser requires a NUL-terminated buffer. The incoming HermesABIBuffer
+  // may not be NUL-terminated (e.g. when coming through the JSI wrapper).
+  // Always create a NUL-terminated copy to be safe.
+  class NulTerminatedBuffer : public hermes::Buffer {
+    std::unique_ptr<uint8_t[]> owned_;
+   public:
+    NulTerminatedBuffer(const uint8_t *data, size_t size)
+        : owned_(new uint8_t[size + 1]) {
+      memcpy(owned_.get(), data, size);
+      owned_[size] = '\0';
+      data_ = owned_.get();
+      size_ = size;
+    }
+  };
+  fprintf(stderr, "[Ferrum] evaluate_javascript_source: %zu bytes, adding NUL terminator\n", source->size);
+  auto buf = std::make_unique<NulTerminatedBuffer>(source->data, source->size);
+  source->vtable->release(source);
   auto bcErr = hbc::BCProviderFromSrc::createBCProviderFromSrc(
-      std::make_unique<BufferWrapper>(source),
+      std::move(buf),
       sourceURLRef,
       /* sourceMap */ {},
       /* compileFlags */ hart->compileFlags);

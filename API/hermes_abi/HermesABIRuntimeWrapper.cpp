@@ -679,6 +679,11 @@ class HermesABIRuntimeWrapper : public Runtime {
     abiRt_ = abiVtable_->make_hermes_runtime(nullptr);
     vtable_ = abiRt_->vt;
   }
+
+  /// Get the underlying C ABI runtime handle. Allows callers to register
+  /// functions via the C ABI (bypassing JSI) on a runtime they own.
+  __attribute__((visibility("default"))) HermesABIRuntime *getABIRuntime() { return abiRt_; }
+  __attribute__((visibility("default"))) const HermesABIRuntimeVTable *getABIVTable() { return vtable_; }
   ~HermesABIRuntimeWrapper() override {
     vtable_->release(abiRt_);
     assert(managedPointers_.sizeForTests() == 0 && "Dangling references.");
@@ -710,8 +715,11 @@ class HermesABIRuntimeWrapper : public Runtime {
     return evaluateJavaScript(sjp, sjp->sourceURL());
   }
 
-  void queueMicrotask(const Function & /*callback*/) override {
-    THROW_UNIMPLEMENTED();
+  void queueMicrotask(const Function &callback) override {
+    // Execute immediately — Hermes C ABI doesn't expose a microtask queue API.
+    // This is sufficient for React rendering. Proper async batching requires
+    // upstream Hermes support for queueMicrotask in the C ABI.
+    callback.call(*this);
   }
 
   bool drainMicrotasks(int maxMicrotasksHint = -1) override {
@@ -727,7 +735,7 @@ class HermesABIRuntimeWrapper : public Runtime {
   }
 
   bool isInspectable() override {
-    THROW_UNIMPLEMENTED();
+    return false;
   }
 
   Instrumentation &instrumentation() override {
@@ -1048,3 +1056,16 @@ std::unique_ptr<facebook::jsi::Runtime> makeHermesABIRuntimeWrapper(
 }
 } // namespace hermes
 } // namespace facebook
+
+// Ferrum: C-linkage accessors for the ABI runtime handle.
+// These bypass the hidden-visibility issue with C++ class methods.
+extern "C" {
+  __attribute__((visibility("default")))
+  HermesABIRuntime *ferrum_get_abi_runtime(facebook::jsi::Runtime *wrapper) {
+    return static_cast<HermesABIRuntimeWrapper *>(wrapper)->getABIRuntime();
+  }
+  __attribute__((visibility("default")))
+  const HermesABIRuntimeVTable *ferrum_get_abi_vtable(facebook::jsi::Runtime *wrapper) {
+    return static_cast<HermesABIRuntimeWrapper *>(wrapper)->getABIVTable();
+  }
+}

@@ -149,10 +149,13 @@ function build_apple_framework {
 
   pushd "$HERMES_PATH" > /dev/null || exit 1
     mkdir -p "destroot/Library/Frameworks/$1"
-    cmake --build "./build_$1" --target hermesvm -j "${NUM_CORES}"
+    cmake --build "./build_$1" --target hermesvm hermesabi hermesABIRuntimeWrapper -j "${NUM_CORES}"
     # Produce the dSYM.
     xcrun dsymutil "./build_$1/lib/hermesvm.framework/hermesvm" -o "./build_$1/lib/hermesvm.framework.dSYM"
     cp -R "./build_$1"/lib/hermesvm.framework* "destroot/Library/Frameworks/$1"
+    # Ferrum: copy C ABI libs
+    cp -f "./build_$1/API/hermes_abi/libhermesabi.a" "destroot/Library/Frameworks/$1/" 2>/dev/null || true
+    cp -f "./build_$1/API/hermes_abi/libhermesABIRuntimeWrapper.a" "destroot/Library/Frameworks/$1/" 2>/dev/null || true
 
     # In a MacOS build, also produce the hermes and hermesc CLI tools.
     if [[ $1 == macosx ]]; then

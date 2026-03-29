@@ -98,8 +98,14 @@ add_hermes_library(timerStats TimerStats.cpp LINK_LIBS jsi hermesSupport)
 add_hermes_library(traceInterpreter TraceInterpreter.cpp
   LINK_LIBS hermesvm hermesInstrumentation synthTrace synthTraceParser)
 
-add_library(hermesvm ${api_sources})
-target_link_libraries(hermesvm PUBLIC jsi PRIVATE hermesVMRuntime ${INSPECTOR_DEPS})
+add_library(hermesvm ${api_sources}
+  # Ferrum: include C ABI vtable in the framework so get_hermes_abi_vtable() is exported
+  ${CMAKE_CURRENT_SOURCE_DIR}/../hermes_abi/hermes_vtable.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/../hermes_abi/c_compat.c
+  ${CMAKE_CURRENT_SOURCE_DIR}/../hermes_abi/HermesABIRuntimeWrapper.cpp
+)
+target_link_libraries(hermesvm PUBLIC jsi PRIVATE hermesVMRuntime hermesPublic ${INSPECTOR_DEPS})
+target_include_directories(hermesvm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../hermes_abi)
 target_link_options(hermesvm PRIVATE ${HERMES_EXTRA_LINKER_FLAGS})
 
 # Export the required header directory
